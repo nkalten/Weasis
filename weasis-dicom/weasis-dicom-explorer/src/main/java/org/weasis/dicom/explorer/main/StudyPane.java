@@ -161,14 +161,16 @@ public class StudyPane extends JPanel {
     }
     List<JButton> buttons = ExplorerActionMenus.buttons(model, dicomStudy, selection, false);
     List<String> ids = buttons.stream().map(JButton::getName).toList();
-    if (!ids.equals(shownProviders)) {
-      shownProviders = ids;
+    // a button carries what its group says of the study: a new text rebuilds it too
+    List<String> shown = buttons.stream().map(b -> b.getName() + '|' + b.getText()).toList();
+    if (!shown.equals(shownProviders)) {
+      shownProviders = shown;
       providers.removeAll();
       buttons.forEach(providers::add);
     }
-    boolean shown = partial || !counts.isEmpty() || !ids.isEmpty();
-    if (downloadHeader.isVisible() != shown) {
-      downloadHeader.setVisible(shown);
+    boolean visible = partial || !counts.isEmpty() || !ids.isEmpty();
+    if (downloadHeader.isVisible() != visible) {
+      downloadHeader.setVisible(visible);
     }
     downloadHeader.revalidate();
     downloadHeader.repaint();

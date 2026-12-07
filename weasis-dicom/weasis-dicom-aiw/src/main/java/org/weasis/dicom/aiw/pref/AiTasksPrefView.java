@@ -40,7 +40,9 @@ import org.weasis.core.api.gui.util.WrapFlowLayout;
 import org.weasis.core.ui.pref.PreferenceDialog;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.aiw.Messages;
+import org.weasis.dicom.aiw.TaskParameter;
 import org.weasis.dicom.aiw.UpsNodes;
+import org.weasis.dicom.aiw.UpsNodes.CatalogEntry;
 import org.weasis.dicom.aiw.UpsNodes.Node;
 import org.weasis.dicom.explorer.DicomWebOrigin;
 import org.weasis.dicom.explorer.pref.node.AbstractDicomNode;
@@ -61,6 +63,20 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
 
   private static final Logger LOGGER = LoggerFactory.getLogger(AiTasksPrefView.class);
 
+  /**
+   * A task of the catalog being edited; its parameters come from the document and are kept as they
+   * are, whatever is edited in the row.
+   */
+  private static final class Task {
+    final String[] cells;
+    final List<TaskParameter> parameters;
+
+    Task(String code, String scheme, String meaning, List<TaskParameter> parameters) {
+      this.cells = new String[] {code, scheme, meaning};
+      this.parameters = parameters;
+    }
+  }
+
   /** A server being edited. */
   private static final class Server {
     String id;
@@ -71,7 +87,7 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     String requesterAet = "WEASIS"; // NON-NLS
     boolean requesterInPath;
     int pollSeconds = 30;
-    final List<String[]> catalog = new ArrayList<>();
+    final List<Task> catalog = new ArrayList<>();
 
     static Server of(Node node) {
       Server s = new Server();
@@ -82,25 +98,31 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
       s.requesterAet = node.requesterAet();
       s.requesterInPath = node.requesterInPath();
       s.pollSeconds = node.pollSeconds();
-      for (Code code : node.catalog()) {
+      for (CatalogEntry entry : node.catalog()) {
+        Code code = entry.code();
         s.catalog.add(
-            new String[] {
-              code.getCodeValue(), code.getCodingSchemeDesignator(), code.getCodeMeaning()
-            });
+            new Task(
+                code.getCodeValue(),
+                code.getCodingSchemeDesignator(),
+                code.getCodeMeaning(),
+                entry.parameters()));
       }
       return s;
     }
 
     Node toNode() {
-      List<Code> codes = new ArrayList<>();
-      for (String[] row : catalog) {
+      List<CatalogEntry> codes = new ArrayList<>();
+      for (Task task : catalog) {
+        String[] row = task.cells;
         if (StringUtil.hasText(row[0]) && StringUtil.hasText(row[1])) {
           codes.add(
-              new Code(
-                  row[0].trim(),
-                  row[1].trim(),
-                  null,
-                  StringUtil.hasText(row[2]) ? row[2].trim() : row[0].trim()));
+              new CatalogEntry(
+                  new Code(
+                      row[0].trim(),
+                      row[1].trim(),
+                      null,
+                      StringUtil.hasText(row[2]) ? row[2].trim() : row[0].trim()),
+                  task.parameters));
         }
       }
       return new Node(
@@ -345,7 +367,7 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
   private void addTask() {
     if (shown != null) {
       stopEditing();
-      shown.catalog.add(new String[] {"", "", ""});
+      shown.catalog.add(new Task("", "", "", List.of()));
       catalogModel.fireTableDataChanged();
       int row = shown.catalog.size() - 1;
       catalogTable.setRowSelectionInterval(row, row);
@@ -477,12 +499,18 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     }
   }
 
-  /** The tasks of the server shown: code value, coding scheme designator, meaning. */
+  /**
+   * The tasks of the server shown: code value, coding scheme designator, meaning, and the number of
+   * parameters, which is read only.
+   */
   private final class CatalogTable extends AbstractTableModel {
+    private static final int PARAMS = 3;
+
     private final String[] columns = {
       Messages.getString("AiTasksPrefView.col_code"),
       Messages.getString("AiTasksPrefView.col_scheme"),
-      Messages.getString("AiTasksPrefView.col_meaning")
+      Messages.getString("AiTasksPrefView.col_meaning"),
+      Messages.getString("AiTasksPrefView.col_params")
     };
 
     @Override
@@ -501,19 +529,25 @@ public class AiTasksPrefView extends AbstractItemDialogPage {
     }
 
     @Override
+    public Class<?> getColumnClass(int column) {
+      return column == PARAMS ? Integer.class : String.class;
+    }
+
+    @Override
     public boolean isCellEditable(int row, int column) {
-      return true;
+      return column != PARAMS;
     }
 
     @Override
     public Object getValueAt(int row, int column) {
-      return shown.catalog.get(row)[column];
+      Task task = shown.catalog.get(row);
+      return column == PARAMS ? task.parameters.size() : task.cells[column];
     }
 
     @Override
     public void setValueAt(Object value, int row, int column) {
-      if (shown != null && row < shown.catalog.size()) {
-        shown.catalog.get(row)[column] = value == null ? "" : value.toString();
+      if (shown != null && row < shown.catalog.size() && column != PARAMS) {
+        shown.catalog.get(row).cells[column] = value == null ? "" : value.toString();
       }
     }
   }

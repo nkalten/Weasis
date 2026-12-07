@@ -125,6 +125,39 @@ public final class ExplorerActions {
     return badges;
   }
 
+  /** What a provider says of a study, empty when it says nothing or fails. */
+  public static Optional<StudyBadge> studyBadge(
+      ExplorerActionProvider provider, MediaSeriesGroup study) {
+    if (study == null) {
+      return Optional.empty();
+    }
+    try {
+      return provider.getStudyBadge(study);
+    } catch (RuntimeException | LinkageError e) {
+      LOGGER.warn("Explorer action provider {} failed", provider.getClass().getName(), e);
+      return Optional.empty();
+    }
+  }
+
+  /** What the providers say of a study, each line led by the title of its group. */
+  public static List<String> studyStatus(MediaSeriesGroup study) {
+    List<String> lines = new ArrayList<>();
+    for (ExplorerActionProvider provider : providers()) {
+      studyBadge(provider, study)
+          .ifPresent(badge -> lines.add(provider.getTitle() + ": " + badge.label()));
+    }
+    return lines;
+  }
+
+  /** A text of several lines as the HTML a Swing tooltip shows on several lines. */
+  public static String tooltipHtml(String text) {
+    if (text == null || text.indexOf('\n') < 0) {
+      return text;
+    }
+    String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    return "<html>" + escaped.replace("\n", "<br>") + "</html>"; // NON-NLS
+  }
+
   /** The icons of the marks of a series added to the icons of its objects, for its thumbnail. */
   public static Set<ResourceIconPath> withBadgeIcons(
       Set<ResourceIconPath> icons, DicomSeries series) {

@@ -112,6 +112,9 @@ public class UpsCommands implements CommandExtension {
         Term.of("catalog", "the tasks a server offers"), // NON-NLS
         Term.of("code", "the value of a task code"), // NON-NLS
         Term.of("param", "a parameter of a task: code, type and value"), // NON-NLS
+        Term.of(
+            "parameters", // NON-NLS
+            "what may be set when a task runs, as its catalog entry declares it"), // NON-NLS
         Term.of("canceled", "a cancellation request was accepted"), // NON-NLS
         Term.of("ready", "a workitem completed with results to open"), // NON-NLS
         Term.of("writable", "tasks may be created and canceled on the server"), // NON-NLS
@@ -357,7 +360,9 @@ public class UpsCommands implements CommandExtension {
             "A Scheduled Processing Parameter (0074,1210): the parameter code, its value type "
                 + "(NUMERIC, TEXT or CODE) and its value, separated by '='. Repeatable. The "
                 + "parameter code and a CODE value are 'code' or 'scheme:code'; without a "
-                + "scheme they take the one of the task (--scheme).")
+                + "scheme they take the one of the task (--scheme). ups:nodes lists the "
+                + "parameters of each task: a coded option is a CODE value, a text option a "
+                + "TEXT value, and each value of a list is one --param.")
     List<String> params = new ArrayList<>();
 
     @Override
@@ -369,17 +374,8 @@ public class UpsCommands implements CommandExtension {
       List<UpsParameters.Parameter> parameters = guarded(this::parameters);
       String uid;
       if (url == null) {
-        if (!parameters.isEmpty()) {
-          // The explorer path runs through AiTasks.run, which does not carry parameters yet.
-          // Refusing is safer than dropping them: a dropped parameter would run the task with the
-          // model defaults while the command line looks like the values were applied.
-          throw new CommandFailure(
-              CommandError.of(
-                  CommandError.NOT_APPLICABLE,
-                  "--param needs --url: the explorer path does not pass parameters yet"));
-        }
         Desk desk = desk(study, series);
-        uid = guarded(() -> call(() -> AiTasks.run(desk, task)));
+        uid = guarded(() -> call(() -> AiTasks.run(desk, task, parameters)));
       } else {
         List<Attributes> inputs = guarded(() -> inputs(study, instances));
         Attributes data = studyData(study, patient, accession);
@@ -777,13 +773,7 @@ public class UpsCommands implements CommandExtension {
       JsonArrayBuilder nodes = Json.createArrayBuilder();
       for (Node node : UpsNodes.all()) {
         JsonArrayBuilder catalog = Json.createArrayBuilder();
-        for (Code code : node.catalog()) {
-          catalog.add(
-              Json.createObjectBuilder()
-                  .add("value", code.getCodeValue()) // NON-NLS
-                  .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
-                  .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
-        }
+        node.catalog().forEach(entry -> catalog.add(entry.toJson()));
         JsonObjectBuilder json = Json.createObjectBuilder();
         if (node.id() != null) {
           json.add("id", node.id()); // NON-NLS
@@ -812,6 +802,11 @@ public class UpsCommands implements CommandExtension {
           .field("nodes[].requesterAet", String.class, "AE title of this user agent") // NON-NLS
           .field("nodes[].pollSeconds", int.class, "interval of the reads, 0 for never") // NON-NLS
           .field("nodes[].catalog", "object[]", "value, scheme and meaning of each task") // NON-NLS
+          .field(
+              "nodes[].catalog[].parameters", // NON-NLS
+              "object[]", // NON-NLS
+              "what may be set when the task runs: value, scheme, meaning, type " // NON-NLS
+                  + "(boolean, choice, list) and options; given to ups:run as --param") // NON-NLS
           .build();
     }
   }

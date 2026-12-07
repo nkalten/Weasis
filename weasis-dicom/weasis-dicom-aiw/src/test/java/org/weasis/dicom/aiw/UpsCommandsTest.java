@@ -243,7 +243,10 @@ class UpsCommandsTest {
         """
         {"nodes": [{"id": "test", "url": "%s", "enabled": true, "writeAllowed": %s,
           "catalog": [{"value": "CT-ORGAN-SEG", "scheme": "99CLARUS",
-                       "meaning": "Organ segmentation"}]}]}
+                       "meaning": "Organ segmentation",
+                       "parameters": [{"value": "OUTPUT_TYPE", "meaning": "Output type",
+                                       "type": "choice",
+                                       "options": ["dicom_seg", "dicom_rtstruct"]}]}]}]}
         """
             .formatted(url(), writeAllowed));
     upsNodesPrevious = UpsNodes.install(document);
@@ -870,7 +873,33 @@ class UpsCommandsTest {
 
     assertAll(
         () -> assertTrue(body.contains("\"writable\":true"), body),
-        () -> assertTrue(body.contains("Organ segmentation"), body));
+        () -> assertTrue(body.contains("Organ segmentation"), body),
+        () -> assertTrue(body.contains("\"parameters\""), body),
+        () -> assertTrue(body.contains("dicom_rtstruct"), body));
+  }
+
+  @Test
+  void a_loaded_study_sends_the_parameters_of_the_task_too() throws IOException {
+    DicomModel model = loadedStudy(true);
+    CommandResult created =
+        run(
+            model,
+            "run",
+            "--code",
+            "CT-ORGAN-SEG",
+            "--scheme",
+            "99CLARUS",
+            "--study",
+            STUDY_UID,
+            "--param",
+            "OUTPUT_TYPE=TEXT=dicom_rtstruct");
+
+    assertAll(
+        () -> assertEquals(CommandResult.OK, created.status(), String.valueOf(created)),
+        () -> assertEquals(1, creates.get()),
+        () ->
+            assertTrue(
+                bodies.stream().anyMatch(b -> b.contains("dicom_rtstruct")), bodies.toString()));
   }
 
   @Test

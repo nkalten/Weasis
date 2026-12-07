@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.dcm4che3.data.Code;
@@ -44,7 +45,8 @@ import org.weasis.dicom.explorer.DicomWebOrigin;
  *   "requesterAet": "WEASIS",
  *   "requesterInPath": false,           true for dcm4chee-arc
  *   "pollSeconds": 30,                  how often pending tasks are read again, 0 for never
- *   "catalog": [{"value": "CT-ORGAN-SEG", "scheme": "99SITE", "meaning": "Organ segmentation"}]
+ *   "catalog": [{"value": "CT-ORGAN-SEG", "scheme": "99SITE", "meaning": "Organ segmentation",
+ *                "parameters": [ ... ]}]   optional, see TaskParameter
  * }]}
  * </pre>
  */
@@ -60,6 +62,63 @@ public final class UpsNodes {
   private static boolean configured;
 
   private UpsNodes() {}
+
+  /**
+   * One task of the catalog of a server.
+   *
+   * @param code the Scheduled Workitem Code of the task
+   * @param parameters what the user may set when the task is run, in the order they are shown
+   */
+  public record CatalogEntry(Code code, List<TaskParameter> parameters) {
+
+    public CatalogEntry {
+      Objects.requireNonNull(code);
+      parameters = List.copyOf(parameters);
+    }
+
+    public static CatalogEntry of(Code code) {
+      return new CatalogEntry(code, List.of());
+    }
+
+    public String label() {
+      return code.getCodeMeaning();
+    }
+
+    static Optional<CatalogEntry> of(JsonObject json) {
+      String value = json.getString("value", null); // NON-NLS
+      String scheme = json.getString("scheme", null); // NON-NLS
+      if (!StringUtil.hasText(value) || !StringUtil.hasText(scheme)) {
+        return Optional.empty();
+      }
+      List<TaskParameter> parameters = new ArrayList<>();
+      JsonArray array = json.getJsonArray("parameters"); // NON-NLS
+      if (array != null) {
+        for (JsonValue item : array) {
+          if (item instanceof JsonObject parameter) {
+            TaskParameter.of(parameter, scheme).ifPresent(parameters::add);
+          }
+        }
+      }
+      return Optional.of(
+          new CatalogEntry(
+              new Code(value, scheme, null, json.getString("meaning", value)), // NON-NLS
+              parameters));
+    }
+
+    JsonObject toJson() {
+      JsonObjectBuilder json =
+          Json.createObjectBuilder()
+              .add("value", code.getCodeValue()) // NON-NLS
+              .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
+              .add("meaning", String.valueOf(code.getCodeMeaning())); // NON-NLS
+      if (!parameters.isEmpty()) {
+        JsonArrayBuilder array = Json.createArrayBuilder();
+        parameters.forEach(p -> array.add(p.toJson()));
+        json.add("parameters", array); // NON-NLS
+      }
+      return json.build();
+    }
+  }
 
   /**
    * One server.
@@ -81,7 +140,7 @@ public final class UpsNodes {
       String requesterAet,
       boolean requesterInPath,
       int pollSeconds,
-      List<Code> catalog) {
+      List<CatalogEntry> catalog) {
 
     public Node {
       url = DicomWebOrigin.normalize(url);
@@ -91,15 +150,12 @@ public final class UpsNodes {
     }
 
     static Node of(JsonObject json) {
-      List<Code> codes = new ArrayList<>();
+      List<CatalogEntry> entries = new ArrayList<>();
       JsonArray catalog = json.getJsonArray("catalog"); // NON-NLS
       if (catalog != null) {
         for (JsonValue value : catalog) {
-          JsonObject c = value.asJsonObject();
-          String code = c.getString("value", null); // NON-NLS
-          String scheme = c.getString("scheme", null); // NON-NLS
-          if (StringUtil.hasText(code) && StringUtil.hasText(scheme)) {
-            codes.add(new Code(code, scheme, null, c.getString("meaning", code))); // NON-NLS
+          if (value instanceof JsonObject entry) {
+            CatalogEntry.of(entry).ifPresent(entries::add);
           }
         }
       }
@@ -111,18 +167,12 @@ public final class UpsNodes {
           json.getString("requesterAet", null), // NON-NLS
           json.getBoolean("requesterInPath", false), // NON-NLS
           json.getInt("pollSeconds", 30), // NON-NLS
-          codes);
+          entries);
     }
 
     JsonObject toJson() {
       JsonArrayBuilder codes = Json.createArrayBuilder();
-      for (Code code : catalog) {
-        codes.add(
-            Json.createObjectBuilder()
-                .add("value", code.getCodeValue()) // NON-NLS
-                .add("scheme", code.getCodingSchemeDesignator()) // NON-NLS
-                .add("meaning", String.valueOf(code.getCodeMeaning()))); // NON-NLS
-      }
+      catalog.forEach(entry -> codes.add(entry.toJson()));
       JsonObjectBuilder json = Json.createObjectBuilder().add("id", id); // NON-NLS
       if (url != null) {
         json.add("url", url); // NON-NLS

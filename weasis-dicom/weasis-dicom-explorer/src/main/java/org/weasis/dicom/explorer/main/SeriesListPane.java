@@ -720,6 +720,9 @@ public class SeriesListPane extends JPanel implements Scrollable {
           .append(
               Messages.format("StudyContentTool.downloaded", summary.complete(), summary.total()));
     }
+    for (String status : ExplorerActions.studyStatus(study)) {
+      buf.append("  \u2022  ").append(status);
+    }
     return buf.toString();
   }
 
@@ -782,6 +785,13 @@ public class SeriesListPane extends JPanel implements Scrollable {
       String tip = null;
       if (r instanceof SeriesRow s) {
         tip = formatted(s.item().series(), Tag.SeriesDescription);
+        StringBuilder lines = new StringBuilder(tip);
+        for (SeriesBadge badge : ExplorerActions.badges(s.item().series())) {
+          if (StringUtil.hasText(badge.tooltip())) {
+            lines.append(lines.isEmpty() ? "" : "\n").append(badge.tooltip());
+          }
+        }
+        tip = ExplorerActions.tooltipHtml(lines.toString());
       } else if (r instanceof ObjectRow o) {
         tip =
             o.item().descriptor().provenance() == null

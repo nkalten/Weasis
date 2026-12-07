@@ -13,15 +13,20 @@ import java.util.Objects;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 
 /**
- * A mark a plugin puts on a series of the explorer: an icon on its thumbnail and a short text in
- * the list.
+ * A mark a plugin puts on a series of the explorer: an icon on its thumbnail, a short text in the
+ * list and a longer one in the tooltip of the series.
  *
  * @param icon the icon drawn on the thumbnail, from the resources of the application
  * @param label the short text of the list (a word), may be null to show nothing there
+ * @param tooltip what the mark stands for, one line per item; null for nothing more
  */
-public record SeriesBadge(ResourceIconPath icon, String label) {
+public record SeriesBadge(ResourceIconPath icon, String label, String tooltip) {
 
   public SeriesBadge {
     Objects.requireNonNull(icon);
+  }
+
+  public SeriesBadge(ResourceIconPath icon, String label) {
+    this(icon, label, null);
   }
 }

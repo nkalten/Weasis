@@ -31,6 +31,7 @@ import org.weasis.core.api.net.auth.AuthMethod;
 import org.weasis.core.util.StringUtil;
 import org.weasis.dicom.aiw.TaskBoard.Source;
 import org.weasis.dicom.aiw.TaskBoard.Task;
+import org.weasis.dicom.aiw.UpsNodes.CatalogEntry;
 import org.weasis.dicom.aiw.UpsNodes.Node;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
@@ -205,9 +206,41 @@ public final class AiTasks {
    * @return the UID of the workitem, created or already there
    */
   public static String run(Desk desk, Code code) throws IOException, InterruptedException {
+    return run(desk, code, List.of());
+  }
+
+  /**
+   * Asks the server for a task of the catalog with the values chosen for its parameters, by {@link
+   * TaskParameter#key()}; a parameter without a value takes its default.
+   *
+   * @return the UID of the workitem, created or already there
+   * @throws IllegalArgumentException when a value is not one its parameter may take
+   */
+  public static String run(Desk desk, CatalogEntry entry, Map<String, Object> values)
+      throws IOException, InterruptedException {
+    return run(desk, entry.code(), encode(entry, values));
+  }
+
+  /** Asks the server for a task with Scheduled Processing Parameters (0074,1210). */
+  static String run(Desk desk, Code code, List<UpsParameters.Parameter> parameters)
+      throws IOException, InterruptedException {
     requireWrite(desk);
     return desk.service()
-        .run(code, studyAttributes(desk.target()), inputInstances(desk.target(), desk.origin()));
+        .run(
+            code,
+            studyAttributes(desk.target()),
+            inputInstances(desk.target(), desk.origin()),
+            parameters);
+  }
+
+  /** The Content Items of the values of the parameters of a task, in the order of the catalog. */
+  static List<UpsParameters.Parameter> encode(CatalogEntry entry, Map<String, Object> values) {
+    List<UpsParameters.Parameter> items = new ArrayList<>();
+    for (TaskParameter parameter : entry.parameters()) {
+      Object value = values.get(parameter.key());
+      items.addAll(parameter.encode(value == null ? parameter.defaultValue() : value));
+    }
+    return items;
   }
 
   /** Asks the server to cancel a queued task. */

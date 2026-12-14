@@ -348,6 +348,7 @@ prints the definitions, `help types` the value types with the verbs that hand th
 - **page**: one printed page, with its cells; for a waveform, the stretch of the recording shown at a time
 - **pane**: one image canvas inside the grid of a view, addressed by its index within the view (not canvas index)
 - **param**: a parameter of a task: code, type and value
+- **parameters**: what may be set when a task runs, as its catalog entry declares it
 - **patient**: the DICOM patient as loaded in the explorer model (not exam)
 - **phase**: one time point of a dynamic series
 - **plugin**: a module loaded by the plugin manager, with its id, version and signature

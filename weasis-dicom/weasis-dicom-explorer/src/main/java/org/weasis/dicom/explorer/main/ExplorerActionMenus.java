@@ -13,6 +13,7 @@ import com.formdev.flatlaf.FlatClientProperties;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.Icon;
@@ -32,6 +33,7 @@ import org.weasis.dicom.explorer.items.ExplorerActionProvider;
 import org.weasis.dicom.explorer.items.ExplorerActions;
 import org.weasis.dicom.explorer.items.ExplorerActions.Group;
 import org.weasis.dicom.explorer.items.ExplorerActions.Offer;
+import org.weasis.dicom.explorer.items.StudyBadge;
 
 /**
  * The menus and buttons of the actions that plugins offer on a study ({@link
@@ -126,10 +128,21 @@ final class ExplorerActionMenus {
     for (Offer offer : ExplorerActions.offers(model, study, selection.get())) {
       ExplorerActionProvider provider = offer.provider();
       Icon icon = icon(provider);
-      JButton button = new JButton(withTitle || icon == null ? provider.getTitle() + " ▾" : null);
+      Optional<StudyBadge> badge = ExplorerActions.studyBadge(provider, study);
+      String text = withTitle || icon == null ? provider.getTitle() + " ▾" : null;
+      if (badge.isPresent()) {
+        // what the group has to say of the study, readable without opening its menu
+        text = text == null ? badge.get().label() : text + "  " + badge.get().label();
+      }
+      JButton button = new JButton(text);
       button.setIcon(icon);
       button.setName(provider.getId());
-      button.setToolTipText(provider.getTitle());
+      button.setToolTipText(
+          ExplorerActions.tooltipHtml(
+              badge
+                  .map(b -> b.tooltip() == null ? b.label() : b.tooltip())
+                  .map(detail -> provider.getTitle() + "\n" + detail)
+                  .orElse(provider.getTitle())));
       button.setFocusable(false);
       if (!withTitle) {
         button.putClientProperty(

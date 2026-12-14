@@ -12,6 +12,7 @@ package org.weasis.dicom.explorer.items;
 import java.util.List;
 import java.util.Optional;
 import org.pf4j.ExtensionPoint;
+import org.weasis.core.api.media.data.MediaSeriesGroup;
 import org.weasis.core.api.util.ResourceUtil.ResourceIconPath;
 import org.weasis.dicom.codec.DicomSeries;
 
@@ -22,7 +23,7 @@ import org.weasis.dicom.codec.DicomSeries;
  * menu of a series, the header of a study and the study content panel. Each place offers the
  * actions on the selected series and on the whole study, so the plugin never asks what to send.
  *
- * <p>Both methods are called while menus and thumbnails are built: they read a state the plugin
+ * <p>These methods are called while menus and thumbnails are built: they read a state the plugin
  * keeps, and never wait for a network answer. When that state changes, the plugin fires an {@code
  * UPDATE} on the model for the series or the study, and the explorer asks again. The state lives
  * outside the provider object: the plugin manager may create one each time it is asked, and a
@@ -49,6 +50,11 @@ public interface ExplorerActionProvider extends ExtensionPoint {
 
   /** The mark of the series, such as a task pending or a result ready; empty for none. */
   default Optional<SeriesBadge> getBadge(DicomSeries series) {
+    return Optional.empty();
+  }
+
+  /** What the group has to say of the study at a glance, such as tasks running; empty for none. */
+  default Optional<StudyBadge> getStudyBadge(MediaSeriesGroup study) {
     return Optional.empty();
   }
 }

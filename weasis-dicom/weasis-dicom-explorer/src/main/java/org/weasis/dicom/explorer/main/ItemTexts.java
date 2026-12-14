@@ -128,7 +128,7 @@ final class ItemTexts {
         : Messages.format("StudyContentTool.downloaded", summary.complete(), summary.total());
   }
 
-  /** The group row text of the list: title, object counts and download state. */
+  /** The group row text of the list: title, object counts, download state and action states. */
   static String studyText(DicomExplorer explorer, MediaSeriesGroup study, StudyContents contents) {
     StringBuilder buf = new StringBuilder(studyTitle(study));
     String objects = objectCounts(explorer, contents);
@@ -138,6 +138,9 @@ final class ItemTexts {
     String download = downloadLine(contents);
     if (!download.isEmpty()) {
       buf.append("  •  ").append(download);
+    }
+    for (String status : ExplorerActions.studyStatus(study)) {
+      buf.append("  •  ").append(status);
     }
     return buf.toString();
   }

@@ -11,13 +11,26 @@ Each place offers the tasks of the server under two lines, *Selected series (n o
 | Entry | When | What it does |
 | --- | --- | --- |
 | *Run ‹task›* | no task of that code is waiting or running on that target, and the server allows writing | creates the workitem with the instances of the target as inputs |
+| *Run ‹task›…* | the same, for a task with parameters | asks the values of the parameters, then creates the workitem with them |
 | *Cancel ‹task› (queued)* | the task is scheduled and the server allows writing | requests its cancellation |
-| *Running: ‹task›* | the task is in progress | nothing, it states the fact |
+| *Running: ‹task›* | the task is in progress | nothing, it states the fact, with the percentage the performer reported |
 | *Open results of ‹task›* | the task is completed and names results | loads the result series through the DICOMweb service of the study |
+| *‹task› was canceled: ‹reason›* | the last run of that task was canceled, by the user or by the performer | nothing, it states the fact |
 | *Refresh the task states* | always | reads the tasks of the study again |
 
-A series with a task waiting or running carries a mark (the robot with a clock), and one whose results are ready to open the robot with a check, until the results are loaded.
+The dialog of the parameters starts from the values last chosen for that task on that server, kept in the document `aiTaskValues.json` of the user, and *Reset* goes back to the defaults.
 A series whose images are not downloaded yet cannot be an input: a workitem names its inputs instance by instance.
+
+### State at a glance
+
+The state of the tasks shows without opening the menu:
+
+- each series carries a mark in the list and on its thumbnail: queued, running (with the percentage when the performer reports one), results ready to open until they are loaded, or last run canceled; its tooltip names each task with its state and the reason of a cancellation;
+- the button of the group in the header of the study, and the study line of the series list, say how many tasks run, wait, have results to open or were canceled last;
+- a short notice over the main window tells when a task was sent or refused, and when one starts, finishes or is canceled.
+
+A notice comes from comparing two reads of the study: the first read of a study tells nothing, so opening a study does not replay its past tasks.
+The progress is the Procedure Step Progress (0074,1004) and Procedure Step Progress Description (0074,1006) of the Procedure Step Progress Information Sequence (0074,1002), which the performer updates while the task runs; it is read at the rhythm of `pollSeconds`.
 
 ## Which servers take tasks
 
@@ -35,7 +48,16 @@ A server is named by the id of its DICOMweb node of the preferences, or by its U
   "requesterInPath": false,
   "pollSeconds": 30,
   "catalog": [
-    {"value": "CT-ORGAN-SEG", "scheme": "99SITE", "meaning": "Organ segmentation"}
+    {"value": "CT-ORGAN-SEG", "scheme": "99SITE", "meaning": "Organ segmentation",
+     "parameters": [
+       {"value": "FAST", "scheme": "99SITE", "meaning": "Fast mode", "type": "boolean",
+        "options": [{"value": "373066001", "scheme": "SCT", "meaning": "Yes"},
+                    {"value": "373067005", "scheme": "SCT", "meaning": "No"}]},
+       {"value": "OUTPUT_TYPE", "scheme": "99SITE", "meaning": "Output type", "type": "choice",
+        "options": ["dicom_seg", "dicom_rtstruct"]},
+       {"value": "ROIS", "scheme": "99SITE", "meaning": "ROI subset", "type": "list",
+        "options": ["spleen", "liver", "kidney_right"]}
+     ]}
   ]
 }]}
 ```
@@ -49,12 +71,25 @@ A server is named by the id of its DICOMweb node of the preferences, or by its U
 | `requesterAet` | the AE title of this user agent on the server | `WEASIS` |
 | `requesterInPath` | the AE title goes into the path of the subscriptions (dcm4chee-arc) | `false` |
 | `pollSeconds` | how often the tasks are read again while one is waiting or running; never under 10, `0` for never | `30` |
-| `catalog` | the tasks offered, in the order of the menu: code value, coding scheme designator, meaning | empty |
+| `catalog` | the tasks offered, in the order of the menu: code value, coding scheme designator, meaning, and optional `parameters` | empty |
 
 The catalog is per server and set by the site (RAD-80 §4.80.4.1.2.1): there is no built-in list of tasks.
 The `scheme` of an entry is the designator of the coding scheme its code value belongs to.
 A task defined by the site or by the vendor of a model is not in a standard terminology, so it takes a private designator, by convention one that starts with `99` (`99SITE` in the example; PS3.3 §8.2).
 Weasis sends the designator as it is written and builds none in.
+
+### Parameters of a task
+
+A catalog entry may declare `parameters`, what the user sets when the task is run, sent as Content Items of the Scheduled Processing Parameters Sequence (0074,1210).
+A parameter is named by its `value` and `scheme` (the scheme of the task when it gives none), and its `options` are coded (`value`, `scheme`, `meaning`) or plain text.
+
+| `type` | In the dialog | Sent as |
+| --- | --- | --- |
+| `boolean` | a check box; exactly two options, the first one for yes | one `CODE` item, the coded option |
+| `choice` | radio buttons, or a drop-down list beyond three options; the first option by default | one item: `CODE` for a coded option, `TEXT` for a text option |
+| `list` | a list to check, with a filter | one `TEXT` (or `CODE`) item per value checked, the name repeated; none when nothing is checked, which leaves the choice to the performer |
+
+A parameter of another type, or without the options its type needs, is ignored; the page of the preferences keeps the parameters of a task as the document gives them.
 
 ## Commands
 
@@ -70,9 +105,10 @@ weasis-cli ups:watch --study 1.2.3 --timeout 120
 weasis-cli ups:open --study 1.2.3 --workitem 1.2.3.99
 ```
 
-With `--url`, `ups:run` also takes the parameters of the task, one `--param <code>=<type>=<value>` per value, sent as the Scheduled Processing Parameters Sequence (0074,1210) of the workitem (API 2.42).
+`ups:run` also takes the parameters of the task, one `--param <code>=<type>=<value>` per value, sent as the Scheduled Processing Parameters Sequence (0074,1210) of the workitem (API 2.42).
 The type is `NUMERIC`, `TEXT` or `CODE`; the parameter code and a `CODE` value are `code` or `scheme:code`, and without a scheme they take the one of the task (`--scheme`).
-A numeric value is sent without a unit, and a task started from the explorer or without `--url` carries no parameter yet.
+`ups:nodes` lists the parameters each task declares: a coded option is a `CODE` value, a text option a `TEXT` value, and each value of a list is one `--param`.
+A numeric value is sent without a unit.
 
 ```bash
 weasis-cli ups:run --url https://pacs/rs --study 1.2.3 --instance 1.2.3.4/1.2.840.10008.5.1.4.1.1.2/1.2.3.4.5 \
@@ -84,3 +120,4 @@ The verbs that read the server need the `network.read` capability and `run` and 
 ## For plugin authors
 
 The group is an `ExplorerActionProvider` (see [Writing a plugin](plugins.md)): another service that takes studies or series plugs into the same three places of the explorer by implementing that extension point, without touching this module.
+Its `getBadge` gives the mark of a series (a `SeriesBadge` with a tooltip) and its `getStudyBadge` the line of a study (a `StudyBadge`), both read from a state the plugin keeps, never from the network.

@@ -20,6 +20,8 @@ import org.junit.jupiter.api.DisplayNameGeneration;
 import org.junit.jupiter.api.DisplayNameGenerator.ReplaceUnderscores;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.weasis.dicom.aiw.TaskParameter.Option;
+import org.weasis.dicom.aiw.UpsNodes.CatalogEntry;
 import org.weasis.dicom.aiw.UpsNodes.Node;
 import org.weasis.dicom.aiw.pref.AiTasksPrefView;
 
@@ -39,7 +41,15 @@ class AiTasksPrefViewTest {
         "VIEWER",
         true,
         45,
-        List.of(new Code("CT-ORGAN-SEG", "99SITE", null, "Organ segmentation")));
+        List.of(
+            new CatalogEntry(
+                new Code("CT-ORGAN-SEG", "99SITE", null, "Organ segmentation"),
+                List.of(
+                    new TaskParameter(
+                        new Code("ROIS", "99SITE", null, "ROI subset"),
+                        TaskParameter.Kind.LIST,
+                        List.of(
+                            new Option("liver", null, null), new Option("spleen", null, null)))))));
   }
 
   @Test
@@ -52,6 +62,19 @@ class AiTasksPrefViewTest {
     view.closeAdditionalWindow();
 
     assertEquals(2, UpsNodes.all().size(), "Restore must not persist an emptied server list");
+  }
+
+  @Test
+  void the_page_keeps_the_parameters_of_the_tasks_it_does_not_edit() throws IOException {
+    installed = UpsNodes.install(folder.resolve("upsNodes.json"));
+    UpsNodes.save(List.of(node("pacs", null)));
+
+    new AiTasksPrefView().closeAdditionalWindow();
+
+    CatalogEntry entry = UpsNodes.all().getFirst().catalog().getFirst();
+    assertEquals(
+        List.of("liver", "spleen"),
+        entry.parameters().getFirst().options().stream().map(Option::value).toList());
   }
 
   @AfterEach

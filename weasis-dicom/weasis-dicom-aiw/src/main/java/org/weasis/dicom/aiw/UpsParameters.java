@@ -43,8 +43,18 @@ final class UpsParameters {
 
   private UpsParameters() {}
 
-  /** One parameter of a task: its name, its value type and the value as its DICOM string form. */
-  record Parameter(String name, String type, String value) {
+  /**
+   * One parameter of a task: its name, its value type and the value as its DICOM string form.
+   *
+   * @param nameMeaning the Code Meaning of the name, null to use the code value
+   * @param valueMeaning the Code Meaning of a CODE value, null to use the code value
+   */
+  record Parameter(
+      String name, String type, String value, String nameMeaning, String valueMeaning) {
+
+    Parameter(String name, String type, String value) {
+      this(name, type, value, null, null);
+    }
 
     Parameter {
       Objects.requireNonNull(name, "Parameter name cannot be null");
@@ -77,13 +87,13 @@ final class UpsParameters {
     Objects.requireNonNull(taskScheme, "Task scheme cannot be null");
     Attributes item = new Attributes();
     item.setString(Tag.ValueType, VR.CS, parameter.type());
-    // The Concept Name Code Sequence names the parameter with one Code; its meaning is the code
-    // itself because a parameter carries no separate display text yet.
+    // The Concept Name Code Sequence names the parameter with one Code; without a display text
+    // its meaning is the code itself.
     String[] concept = splitCode(parameter.name(), taskScheme);
     Attributes name = new Attributes();
     setCodeValue(name, concept[1]);
     name.setString(Tag.CodingSchemeDesignator, VR.SH, concept[0]);
-    name.setString(Tag.CodeMeaning, VR.LO, concept[1]);
+    name.setString(Tag.CodeMeaning, VR.LO, meaning(parameter.nameMeaning(), concept[1]));
     item.newSequence(Tag.ConceptNameCodeSequence, 1).add(name);
     switch (parameter.type()) {
       case "NUMERIC": // NON-NLS
@@ -104,15 +114,19 @@ final class UpsParameters {
         Attributes value = new Attributes();
         setCodeValue(value, code[1]);
         value.setString(Tag.CodingSchemeDesignator, VR.SH, code[0]);
-        // Code Meaning is Type 1 (PS3.3 Table 8.8-1); a local code carries its value as its
-        // meaning, which is what a reader shows when it does not know the scheme.
-        value.setString(Tag.CodeMeaning, VR.LO, code[1]);
+        // Code Meaning is Type 1 (PS3.3 Table 8.8-1); a local code without a display text carries
+        // its value as its meaning, which is what a reader shows when it does not know the scheme.
+        value.setString(Tag.CodeMeaning, VR.LO, meaning(parameter.valueMeaning(), code[1]));
         item.newSequence(Tag.ConceptCodeSequence, 1).add(value);
         break;
       default:
         throw new IllegalArgumentException("Unknown parameter type: " + parameter.type());
     }
     return item;
+  }
+
+  private static String meaning(String meaning, String codeValue) {
+    return meaning == null || meaning.isBlank() ? codeValue : meaning;
   }
 
   /** The Content Items of the parameters, in order: one item per value, the name may repeat. */

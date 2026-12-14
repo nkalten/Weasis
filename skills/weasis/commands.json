@@ -9473,6 +9473,11 @@
                 "name": "nodes[].catalog",
                 "type": "object[]",
                 "description": "value, scheme and meaning of each task"
+              },
+              {
+                "name": "nodes[].catalog[].parameters",
+                "type": "object[]",
+                "description": "what may be set when the task runs: value, scheme, meaning, type (boolean, choice, list) and options; given to ups:run as --param"
               }
             ]
           }
@@ -9709,7 +9714,7 @@
               "arity": "1",
               "required": false,
               "default": "[]",
-              "description": "A Scheduled Processing Parameter (0074,1210): the parameter code, its value type (NUMERIC, TEXT or CODE) and its value, separated by '='. Repeatable. The parameter code and a CODE value are 'code' or 'scheme:code'; without a scheme they take the one of the task (--scheme)."
+              "description": "A Scheduled Processing Parameter (0074,1210): the parameter code, its value type (NUMERIC, TEXT or CODE) and its value, separated by '='. Repeatable. The parameter code and a CODE value are 'code' or 'scheme:code'; without a scheme they take the one of the task (--scheme). ups:nodes lists the parameters of each task: a coded option is a CODE value, a text option a TEXT value, and each value of a list is one --param."
             },
             {
               "names": [
@@ -17041,6 +17046,10 @@
     {
       "term": "param",
       "definition": "a parameter of a task: code, type and value"
+    },
+    {
+      "term": "parameters",
+      "definition": "what may be set when a task runs, as its catalog entry declares it"
     },
     {
       "term": "patient",

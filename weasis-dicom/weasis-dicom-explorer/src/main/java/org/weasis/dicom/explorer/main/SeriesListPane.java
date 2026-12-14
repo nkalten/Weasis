@@ -51,7 +51,9 @@ import org.weasis.dicom.codec.KOSpecialElement;
 import org.weasis.dicom.codec.TagD;
 import org.weasis.dicom.explorer.DicomModel;
 import org.weasis.dicom.explorer.Messages;
+import org.weasis.dicom.explorer.items.ExplorerActions;
 import org.weasis.dicom.explorer.items.ObjectItem;
+import org.weasis.dicom.explorer.items.SeriesBadge;
 import org.weasis.dicom.explorer.items.SeriesItem;
 import org.weasis.dicom.explorer.items.StudyContents;
 import org.weasis.dicom.explorer.wado.LoadSeries;
@@ -615,6 +617,13 @@ public class SeriesListPane extends JPanel implements Scrollable, ExplorerBody {
       String tip = null;
       if (r instanceof SeriesRow s) {
         tip = ItemTexts.formatted(s.item().series(), Tag.SeriesDescription);
+        StringBuilder lines = new StringBuilder(tip);
+        for (SeriesBadge badge : ExplorerActions.badges(s.item().series())) {
+          if (StringUtil.hasText(badge.tooltip())) {
+            lines.append(lines.isEmpty() ? "" : "\n").append(badge.tooltip());
+          }
+        }
+        tip = ExplorerActions.tooltipHtml(lines.toString());
       } else if (r instanceof ObjectRow o) {
         tip =
             o.item().descriptor().provenance() == null

@@ -31,6 +31,7 @@ import org.weasis.core.api.util.ResourceUtil.OtherIcon;
 import org.weasis.dicom.aiw.AiTasks.Desk;
 import org.weasis.dicom.aiw.TaskBoard.Snapshot;
 import org.weasis.dicom.aiw.TaskBoard.Task;
+import org.weasis.dicom.aiw.UpsNodes.CatalogEntry;
 import org.weasis.dicom.aiw.UpsNodes.Node;
 import org.weasis.dicom.codec.DicomSeries;
 import org.weasis.dicom.codec.TagD;
@@ -93,7 +94,15 @@ class AiTasksProviderTest {
     }
 
     static Node node(boolean write) {
-      return new Node("pacs", null, true, write, null, false, 30, List.of(SEG, NODULE));
+      return new Node(
+          "pacs",
+          null,
+          true,
+          write,
+          null,
+          false,
+          30,
+          List.of(CatalogEntry.of(SEG), CatalogEntry.of(NODULE)));
     }
   }
 
@@ -229,5 +238,130 @@ class AiTasksProviderTest {
                 Optional.of(OtherIcon.AI_RESULT),
                 AiTasksProvider.badge(ready, first, f.model).map(SeriesBadge::icon)),
         () -> assertTrue(AiTasksProvider.badge(opened, first, f.model).isEmpty()));
+  }
+
+  private static Task timed(
+      Code code, ProcedureStepState state, String scheduled, Double progress, String reason) {
+    return new Task(
+        UIDUtils.createUID(), code, state, Set.of(), Set.of(), scheduled, progress, null, reason);
+  }
+
+  @Test
+  void a_running_task_marks_its_series_with_its_progress_and_names_it_in_the_tooltip() {
+    Fixture f = new Fixture();
+    Snapshot snapshot =
+        new Snapshot(
+            List.of(
+                timed(SEG, ProcedureStepState.IN_PROGRESS, null, 45.2, null),
+                timed(NODULE, ProcedureStepState.SCHEDULED, null, null, null)),
+            true,
+            null);
+
+    SeriesBadge badge = AiTasksProvider.badge(snapshot, f.uids.get(0), f.model).orElseThrow();
+    assertAll(
+        () -> assertEquals(OtherIcon.AI_TASK, badge.icon()),
+        () -> assertTrue(badge.label().contains("45"), badge.label()),
+        () -> assertTrue(badge.tooltip().contains("Organ segmentation"), badge.tooltip()),
+        () -> assertTrue(badge.tooltip().contains("Nodule detection"), badge.tooltip()));
+  }
+
+  @Test
+  void only_the_last_run_of_a_task_tells_whether_it_was_canceled() {
+    Fixture f = new Fixture();
+    Snapshot failedLast =
+        new Snapshot(
+            List.of(
+                timed(SEG, ProcedureStepState.COMPLETED, "20261201", null, null),
+                timed(SEG, ProcedureStepState.CANCELED, "20261202", null, "Out of memory")),
+            true,
+            null);
+    Snapshot rerun =
+        new Snapshot(
+            List.of(
+                timed(SEG, ProcedureStepState.CANCELED, "20261201", null, "Out of memory"),
+                timed(SEG, ProcedureStepState.COMPLETED, "20261202", null, null)),
+            true,
+            null);
+
+    assertAll(
+        () ->
+            assertTrue(
+                AiTasksProvider.badge(failedLast, f.uids.get(0), f.model)
+                    .orElseThrow()
+                    .tooltip()
+                    .contains("Out of memory")),
+        () -> assertTrue(AiTasksProvider.badge(rerun, f.uids.get(0), f.model).isEmpty()),
+        () ->
+            assertTrue(
+                ids(AiTasksProvider.actions(f.whole(true), failedLast))
+                    .contains("canceled.CT-ORGAN-SEG")),
+        () ->
+            assertTrue(
+                ids(AiTasksProvider.actions(f.whole(true), rerun)).stream()
+                    .noneMatch(id -> id.startsWith("canceled."))));
+  }
+
+  @Test
+  void the_study_says_how_many_tasks_run_wait_or_have_results_to_open() {
+    Fixture f = new Fixture();
+    Snapshot snapshot =
+        new Snapshot(
+            List.of(
+                timed(SEG, ProcedureStepState.IN_PROGRESS, null, null, null),
+                task(NODULE, ProcedureStepState.COMPLETED, Set.of(), Set.of("1.2.9"))),
+            true,
+            null);
+
+    var badge = AiTasksProvider.studyBadge(snapshot, f.model).orElseThrow();
+    assertAll(
+        () -> assertTrue(badge.label().contains("1"), badge.label()),
+        () -> assertTrue(badge.tooltip().lines().count() == 2, badge.tooltip()),
+        () ->
+            assertTrue(
+                AiTasksProvider.studyBadge(new Snapshot(List.of(), true, null), f.model).isEmpty()),
+        () -> assertTrue(AiTasksProvider.studyBadge(Snapshot.UNKNOWN, f.model).isEmpty()));
+  }
+
+  @Test
+  void a_task_with_parameters_is_run_from_an_entry_that_asks_them_first() {
+    Fixture f = new Fixture();
+    CatalogEntry withParameters =
+        new CatalogEntry(
+            SEG,
+            List.of(
+                new TaskParameter(
+                    new Code("OUTPUT_TYPE", "99SITE", null, "Output type"),
+                    TaskParameter.Kind.CHOICE,
+                    List.of(new TaskParameter.Option("dicom_seg", null, null)))));
+    Desk desk =
+        new Desk(
+            ExplorerTarget.ofStudy(f.model, f.study),
+            f.origin,
+            new Node("pacs", null, true, true, null, false, 30, List.of(withParameters)));
+
+    var run = AiTasksProvider.actions(desk, new Snapshot(List.of(), true, null)).getFirst();
+    assertAll(
+        () -> assertEquals("run.CT-ORGAN-SEG", run.id()),
+        () -> assertTrue(run.label().endsWith("…"), run.label()));
+  }
+
+  @Test
+  void a_notice_tells_a_start_an_end_and_a_cancellation_but_not_a_queued_task() {
+    assertAll(
+        () ->
+            assertTrue(
+                AiTasksProvider.noticeOf(
+                        timed(SEG, ProcedureStepState.IN_PROGRESS, null, null, null))
+                    .isPresent()),
+        () ->
+            assertTrue(
+                AiTasksProvider.noticeOf(
+                        timed(SEG, ProcedureStepState.CANCELED, null, null, "Out of memory"))
+                    .orElseThrow()
+                    .contains("Out of memory")),
+        () ->
+            assertTrue(
+                AiTasksProvider.noticeOf(timed(SEG, ProcedureStepState.SCHEDULED, null, null, null))
+                    .isEmpty()));
   }
 }

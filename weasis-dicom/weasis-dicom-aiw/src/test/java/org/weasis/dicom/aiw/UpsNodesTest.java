@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.weasis.core.api.setting.Scope;
 import org.weasis.core.api.util.DocumentStore;
+import org.weasis.dicom.aiw.UpsNodes.CatalogEntry;
 import org.weasis.dicom.aiw.UpsNodes.Node;
 import org.weasis.dicom.explorer.DicomWebOrigin;
 
@@ -49,7 +50,7 @@ class UpsNodesTest {
         "VIEWER",
         true,
         45,
-        List.of(new Code("CT-ORGAN-SEG", "99SITE", null, "Organ segmentation")));
+        List.of(CatalogEntry.of(new Code("CT-ORGAN-SEG", "99SITE", null, "Organ segmentation"))));
   }
 
   @AfterEach
@@ -91,10 +92,43 @@ class UpsNodesTest {
         () -> assertEquals("VIEWER", first.requesterAet()),
         () -> assertTrue(first.requesterInPath()),
         () -> assertEquals(45, first.pollSeconds()),
-        () -> assertEquals("Organ segmentation", first.catalog().getFirst().getCodeMeaning()));
+        () ->
+            assertEquals("Organ segmentation", first.catalog().getFirst().code().getCodeMeaning()));
 
     UpsNodes.save(List.of(node("pacs", null, true)));
     assertEquals(List.of("pacs"), UpsNodes.all().stream().map(Node::id).toList());
+  }
+
+  @Test
+  void the_parameters_of_a_task_are_read_and_written_back_and_a_bad_one_is_left_out()
+      throws IOException {
+    Path file = folder.resolve("upsNodes.json");
+    Files.writeString(
+        file,
+        """
+        {"nodes": [{"id": "pacs", "enabled": true, "catalog": [
+          {"value": "SEG", "scheme": "99SITE", "meaning": "Segmentation", "parameters": [
+            {"value": "FAST", "scheme": "99SITE", "meaning": "Fast mode", "type": "boolean",
+             "options": [{"value": "373066001", "scheme": "SCT", "meaning": "Yes"},
+                         {"value": "373067005", "scheme": "SCT", "meaning": "No"}]},
+            {"value": "ROIS", "scheme": "99SITE", "type": "list", "options": ["spleen", "liver"]},
+            {"value": "WHEN", "scheme": "99SITE", "type": "date"}]},
+          {"value": "PLAIN", "scheme": "99SITE"}]}]}
+        """);
+    previous = UpsNodes.install(file);
+    installed = true;
+
+    CatalogEntry seg = UpsNodes.all().getFirst().catalog().getFirst();
+    UpsNodes.save(UpsNodes.all());
+    CatalogEntry saved = UpsNodes.all().getFirst().catalog().getFirst();
+    assertAll(
+        () ->
+            assertEquals(
+                List.of("FAST", "ROIS"),
+                seg.parameters().stream().map(p -> p.name().getCodeValue()).toList()),
+        () -> assertEquals(TaskParameter.Kind.BOOLEAN, seg.parameters().getFirst().kind()),
+        () -> assertEquals(seg, saved),
+        () -> assertTrue(UpsNodes.all().getFirst().catalog().get(1).parameters().isEmpty()));
   }
 
   @Test

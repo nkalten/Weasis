@@ -29,4 +29,9 @@ public class Messages {
   public static String format(String key, Object... args) {
     return Bundles.format(RESOURCE_BUNDLE, key, args);
   }
+
+  /** A string of the common section of weasis-core, e.g. {@code common("cancel")}. */
+  public static String common(String key) {
+    return Bundles.common(key);
+  }
 }

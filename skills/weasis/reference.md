@@ -2450,6 +2450,7 @@ Usage: `ups:nodes [-h] [--json]`
 | nodes[].requesterAet | string | AE title of this user agent |
 | nodes[].pollSeconds | integer | interval of the reads, 0 for never |
 | nodes[].catalog | object[] | value, scheme and meaning of each task |
+| nodes[].catalog[].parameters | object[] | what may be set when the task runs: value, scheme, meaning, type (boolean, choice, list) and options; given to ups:run as --param |
 
 ### ups:open (since 5.0)
 
@@ -2509,7 +2510,7 @@ Needs: network write
 | --instance | string | [] | With --url: an input instance. Repeatable. |
 | --json | boolean |  | Structured JSON output (default for remote calls). |
 | --meaning | string |  | Code meaning (default: the code value). |
-| --param | string | [] | A Scheduled Processing Parameter (0074,1210): the parameter code, its value type (NUMERIC, TEXT or CODE) and its value, separated by '='. Repeatable. The parameter code and a CODE value are 'code' or 'scheme:code'; without a scheme they take the one of the task (--scheme). |
+| --param | string | [] | A Scheduled Processing Parameter (0074,1210): the parameter code, its value type (NUMERIC, TEXT or CODE) and its value, separated by '='. Repeatable. The parameter code and a CODE value are 'code' or 'scheme:code'; without a scheme they take the one of the task (--scheme). ups:nodes lists the parameters of each task: a coded option is a CODE value, a text option a TEXT value, and each value of a list is one --param. |
 | --patient | string |  | With --url: Patient ID of the study. |
 | --scheme | string |  | Coding scheme designator of the code. |
 | --series | string | [] | On a loaded study: run on these series only. Repeatable. |
@@ -3991,6 +3992,7 @@ What the instance publishes on its event bus; `weasis-cli events` streams them, 
 | page | one printed page, with its cells; for a waveform, the stretch of the recording shown at a time |  |
 | pane | one image canvas inside the grid of a view, addressed by its index within the view | canvas index |
 | param | a parameter of a task: code, type and value |  |
+| parameters | what may be set when a task runs, as its catalog entry declares it |  |
 | patient | the DICOM patient as loaded in the explorer model | exam |
 | phase | one time point of a dynamic series |  |
 | plugin | a module loaded by the plugin manager, with its id, version and signature |  |
